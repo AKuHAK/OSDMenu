@@ -104,9 +104,15 @@ int loadELF(LoadOptions *options) {
     for (int i = 0; i < options->argc; i++)
       argv[i] = options->argv[i];
 
-    // Add loader arguments (ELF, IOPRP, GSM argument order is important)
+    // Add loader arguments.
+    // The loader takes them from the end in the order of the flags (I, E, G),
+    // so they must be placed as GSM, ELF, IOPRP before the loader argument
     int argvOffset = argc;
     argc += options->argc;
+
+    // GSM argument
+    if (options->eGSM)
+      argv[argc - (argvOffset--)] = options->eGSM;
 
     // ELF argument
     if (elfMemArg[0] != '\0')
@@ -117,10 +123,6 @@ int loadELF(LoadOptions *options) {
       argv[argc - (argvOffset--)] = ioprpMemArg;
     else if (options->ioprpPath)
       argv[argc - (argvOffset--)] = options->ioprpPath;
-
-    // GSM argument
-    if (options->eGSM)
-      argv[argc - (argvOffset--)] = options->eGSM;
 
     // Loader arguments
     argv[argc - argvOffset] = loaderArg;
