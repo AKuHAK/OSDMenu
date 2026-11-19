@@ -107,7 +107,7 @@ endif()
 # APA support
 if(LAUNCHER_APA)
   list(APPEND EE_SOURCES src/handler_pfs.c src/handler_patinfo.c ../common/src/patinfo.c)
-  list(APPEND IRX_FILES ps2hdd-osd.irx ps2fs.irx secrsif.irx)
+  list(APPEND IRX_FILES ps2hdd-osd.irx ps2fs.irx subfile.irx secrsif.irx)
   add_compile_definitions(APA)
   set(LAUNCHER_ATA ON)  # APA implies ATA
   set(DEV9 ON)

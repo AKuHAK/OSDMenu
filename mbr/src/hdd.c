@@ -82,6 +82,7 @@ void runFsck() {
   LoadOptions opts = {
       .argc = 1,
       .argv = arg,
+      .dev9ShutdownType = ShutdownType_None, // Like the Sony MBR, keep the HDD on for fsck
   };
   loadELF(&opts);
 }

@@ -13,7 +13,7 @@ This argument should begin with `-la=`, followed by one or more letters that mod
 - `N` — put the HDD into idle mode and keep the rest of DEV9 powered on (`HDDUNITPOWER = NIC`)
 - `D` — keep both the HDD and DEV9 powered on (`HDDUNITPOWER = NICHDD`)
 - `I` — the `argv[argc-2]` argument contains IOPRP image path (for HDD, the path must be a `pfs:` path on the same partition as the ELF file)
-- `E` — the `argv[argc-2]` argument contains ELF memory location to use instead of `argv[0]`
+- `E` — the `argv[argc-2]` argument contains ELF memory location or ELF path (e.g. `subfile:` path) to use instead of `argv[0]`
 - `A` — do not pass `argv[0]` to the target ELF and start with `argv[1]`
 - `G` — force video mode via eGSM. The `argv[argc-2]` argument contains eGSM arguments  
 
@@ -26,6 +26,17 @@ Note:
   - `E` argument supports `__mbr`-style payloads. If the data at the specified memory location does not start with a valid ELF header, it is treated as a raw binary payload: the entire payload is copied to `0x100000` and executed.
 
 The syntax for specifying a memory location is `mem:<8-char address in HEX>:<8-char file size in HEX>`
+
+### HDD applications
+
+When `argv[0]` starts with `hdd`, the loader mounts the partitions the same way the Sony MBR does:
+- `hdd0:__system` is mounted as `pfs0:`
+- the application partition from `hdd?:<partition name>:pfs:/<path>` is mounted as `pfs1:` and the ELF is loaded from `pfs1:/<path>`  
+  (`pfs0:` is used if the application is in `__system` or if `pfs1:` can't be mounted)
+- for `PATINFO` applications (ELF path passed via `E`), only `hdd0:__system` is mounted
+
+Partitions are mounted read-only and are **not** unmounted before starting the target ELF: like the Sony MBR, the loader only closes all open PFS files (`PDIOC_CLOSEALL`).
+The application can read its own partition (e.g. `pfs1:/config`) without mounting it, as long as the IOP is not reset.
 
 Note that IOPRP support is not guaranteed to work and disabled by default in loader builds used by OSDMenu.
 

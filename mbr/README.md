@@ -95,6 +95,15 @@ PSX-only paths:
 Note: Wildcard paths are **not** supported for `hdd` and `ata` paths.  
 Be sure to use either `hdd0`/`ata0` or `hdd1`/`ata1`.
 
+### HDD applications
+
+OSDMenu MBR starts HDD applications (`BootHddApp`, `hdd?:` paths) the same way the Sony MBR does:
+- `PATINFO` ELF/KELF files are loaded by the IOP through the `subfile:` device (`subfile:hdd0:<partition>,<offset>,<size>`).  
+  Only the KELF blocks that contain the ELF are verified, so any KELF that the Sony MBR starts will start as well.
+- `argv[0]` is passed to the application as-is (e.g. `hdd0:<partition>:PATINFO`)
+- `hdd0:__system` is mounted as `pfs0:`, the application partition (`pfs:` paths) as `pfs1:`; the partitions stay mounted when the application starts
+- the HDD and DEV9 are kept powered on. `HDDUNITPOWER = NIC` in the partition `SYSTEM.CNF` or `-dev9=NIC` still put the HDD into idle mode
+
 ### SYSTEM.CNF extensions for partition attribute area (`:PATINFO`) paths
 
 OSDMenu MBR supports additional SYSTEM.CNF arguments for `:PATINFO` paths.  

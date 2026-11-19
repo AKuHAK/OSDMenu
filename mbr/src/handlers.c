@@ -150,6 +150,7 @@ void handleDNAS(int argc, char *argv[]) {
   LoadOptions opts = {
       .argc = argc,
       .argv = &argv[1],
+      .dev9ShutdownType = ShutdownType_None, // Like the Sony MBR, keep the HDD on for HDD applications
   };
   executeELF(&opts);
 }
@@ -263,6 +264,9 @@ start:
   }
 
   LoadOptions opts = {0};
+  if (!strncmp(argv[0], "hdd", 3))
+    // Like the Sony MBR, keep the HDD and DEV9 on for HDD applications unless -dev9 says otherwise
+    opts.dev9ShutdownType = ShutdownType_None;
   opts.argc = parseGlobalFlags(argc, argv, &opts);
   opts.argv = argv;
   return executeELF(&opts);

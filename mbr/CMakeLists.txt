@@ -33,6 +33,7 @@ set(IRX_FILES
     ata_bd.irx
     ps2hdd-osd.irx
     ps2fs.irx
+    subfile.irx
     secrsif.irx
     sio2man.irx
     padman.irx

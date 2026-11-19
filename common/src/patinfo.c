@@ -3,6 +3,7 @@
 #include "dprintf.h"
 #include "game_id.h"
 #include "loader.h"
+#include <errno.h>
 #include <iopcontrol.h>
 #include <libsecr.h>
 #include <ps2sdkapi.h>
@@ -45,11 +46,11 @@ typedef struct {
 // Attempts to read the embedded file from the partition attribute area.
 // If decryptAddr is not NULL, will attempt to decrypt the file and set the location of the decrypted ELF.
 // decryptAddr will be set to 0 if decryption was not required.
+// Does not close partFd.
 int readPATINFOFile(void *dst, int partFd, AttributeAreaFile file, uint32_t *decryptAddr) {
   DPRINTF("PATINFO: seeking to file location\n");
   int res = fioLseek(partFd, file.offset, FIO_SEEK_SET);
   if (res < 0) {
-    fioClose(partFd);
     DPRINTF("PATINFO: failed to lseek: %d\n", res);
     return res;
   }
@@ -61,25 +62,24 @@ int readPATINFOFile(void *dst, int partFd, AttributeAreaFile file, uint32_t *dec
 
   DPRINTF("PATINFO: reading ELF into memory buffer of size %x @ %p\n", bufSize, dst);
   res = fioRead(partFd, dst, bufSize);
-  fioClose(partFd);
   if (res < file.size) {
     DPRINTF("PATINFO: failed to read the file data: %x\n", res);
-    return res;
+    return -EIO;
   }
 
   if (decryptAddr) {
     if (*(uint32_t *)dst != 0x464c457f) {
       DPRINTF("PATINFO: trying to decrypt the file using SECRMAN\n");
-      if (!(res = SecrInit())) {
-        DPRINTF("PATINFO: failed to init libsecr: %x\n", res);
-        return res;
+      if (!SecrInit()) {
+        DPRINTF("PATINFO: failed to init libsecr\n");
+        return -1;
       }
       dst = SecrDiskBootFile(dst);
+      SecrDeinit();
       if (!dst || (*(uint32_t *)dst != 0x464c457f)) {
         DPRINTF("PATINFO: failed to decrypt\n");
         return -1;
       }
-      SecrDeinit();
 
       *decryptAddr = (uint32_t)dst;
     } else
@@ -92,15 +92,18 @@ int readPATINFOFile(void *dst, int partFd, AttributeAreaFile file, uint32_t *dec
 // Processes partition attribute area into LoadOptions for the loader
 // Will set the titleID argument to parsed titleID if titleID is not NULL
 LoadOptions *parsePATINFO(int argc, char *argv[], char **titleID, int *disableHistory) {
-  // Terminate the path at partition name
+  // Get the partition path (hdd0:<partition name>).
+  // argv[0] itself is passed to the application as-is (e.g. hdd0:<partition name>:PATINFO), like the Sony MBR does
+  char partPath[64] = {0};
+  strncpy(partPath, argv[0], sizeof(partPath) - 1);
   char *v;
-  if ((strlen(argv[0]) > 5) && (v = strchr(&argv[0][5], ':')))
+  if ((strlen(partPath) > 5) && (v = strchr(&partPath[5], ':')))
     *v = '\0';
 
   // Using fileio functions here because fileXio can't seem to read the extended attribute area
-  int fd = fioOpen(argv[0], FIO_O_RDONLY);
+  int fd = fioOpen(partPath, FIO_O_RDONLY);
   if (fd < 0) {
-    DPRINTF("Failed to open %s: %d\n", argv[0], fd);
+    DPRINTF("Failed to open %s: %d\n", partPath, fd);
     return NULL;
   }
 
@@ -152,7 +155,7 @@ LoadOptions *parsePATINFO(int argc, char *argv[], char **titleID, int *disableHi
 
   if (!opts.titleID) {
     // If not overridden by the `title_id` argument, title ID from partition name is preferable
-    opts.titleID = generateTitleID(argv[0]);
+    opts.titleID = generateTitleID(partPath);
     if (opts.titleID && !validateTitleID(opts.titleID)) {
       free(opts.titleID);
       opts.titleID = NULL;
@@ -181,7 +184,9 @@ LoadOptions *parsePATINFO(int argc, char *argv[], char **titleID, int *disableHi
   // Parse the options
   LoadOptions *lopts = calloc(sizeof(LoadOptions), 1);
   lopts->skipArgv0 = opts.skipArgv0;
-  lopts->dev9ShutdownType = opts.dev9ShutdownType;
+  // Like the Sony MBR, keep the HDD and DEV9 powered on for HDD applications.
+  // HDDUNITPOWER = NIC still puts the HDD into idle mode
+  lopts->dev9ShutdownType = (opts.dev9ShutdownType == ShutdownType_All) ? ShutdownType_None : opts.dev9ShutdownType;
   *disableHistory = opts.noHistory;
 
   // IOPRP
@@ -218,30 +223,47 @@ LoadOptions *parsePATINFO(int argc, char *argv[], char **titleID, int *disableHi
   }
 
   if (!strcmp(opts.bootPath, "PATINFO")) {
-    // Load ELF into memory
-    uint32_t decryptAddr = 0;
-    if (readPATINFOFile((void *)PATINFO_ELF_MEM_ADDR, fd, header.elf, &decryptAddr)) {
-      fioClose(fd);
-      freeSystemCNFOptions(&opts);
-      free(lopts);
-      DPRINTF("Failed to read the ELF file into memory\n");
-      return NULL;
+    // Like the Sony MBR, let IOP LOADFILE read the ELF/KELF directly from the attribute area
+    // through the subfile: device. LOADFILE only verifies the KELF blocks it actually loads,
+    // so any KELF that would start from a PFS partition will also start from PATINFO
+    fioClose(fd); // PS2HDD doesn't allow opening the same partition twice
+    fd = -1;
+    char *subfilePath = malloc(strlen(partPath) + 27);
+    sprintf(subfilePath, "subfile:%s,%08X,%08X", partPath, (unsigned int)header.elf.offset, (unsigned int)header.elf.size);
+    int sfd = fioOpen(subfilePath, FIO_O_RDONLY);
+    if (sfd >= 0) {
+      fioClose(sfd);
+      DPRINTF("PATINFO: loading the ELF via %s\n", subfilePath);
+      lopts->elfPath = subfilePath;
+    } else {
+      // No subfile: device, fall back to reading and decrypting the ELF on EE
+      DPRINTF("PATINFO: failed to open %s: %d, loading the ELF into memory\n", subfilePath, sfd);
+      free(subfilePath);
+      uint32_t decryptAddr = 0;
+      if (((fd = fioOpen(partPath, FIO_O_RDONLY)) < 0) || readPATINFOFile((void *)PATINFO_ELF_MEM_ADDR, fd, header.elf, &decryptAddr)) {
+        if (fd >= 0)
+          fioClose(fd);
+        freeSystemCNFOptions(&opts);
+        free(lopts);
+        DPRINTF("Failed to read the ELF file into memory\n");
+        return NULL;
+      }
+
+      if (decryptAddr != 0) {
+        lopts->elfMem = (void *)decryptAddr;
+      } else
+        lopts->elfMem = (void *)PATINFO_ELF_MEM_ADDR;
+
+      lopts->elfSize = header.elf.size;
     }
-
-    if (decryptAddr != 0) {
-      lopts->elfMem = (void *)decryptAddr;
-    } else
-      lopts->elfMem = (void *)PATINFO_ELF_MEM_ADDR;
-
-    lopts->elfSize = header.elf.size;
-    lopts->argv[0] = argv[0]; // Set partition path as argv[0]
+    lopts->argv[0] = strdup(argv[0]);
   } else if (!strncmp(opts.bootPath, "pfs", 3)) {
     // Build the full path
     char *pfsPath = strchr(opts.bootPath, '/');
     char *fullPath = malloc(CNF_MAX_STR);
     fullPath[0] = '\0';
     if (pfsPath) {
-      sprintf(fullPath, "%s:pfs:%s", argv[0], pfsPath);
+      sprintf(fullPath, "%s:pfs:%s", partPath, pfsPath);
       lopts->argv[0] = fullPath;
     }
   } else
@@ -250,7 +272,8 @@ LoadOptions *parsePATINFO(int argc, char *argv[], char **titleID, int *disableHi
   if (titleID && opts.titleID)
     *titleID = strdup(opts.titleID);
 
-  fioClose(fd);
+  if (fd >= 0)
+    fioClose(fd);
   freeSystemCNFOptions(&opts);
   return lopts;
 }

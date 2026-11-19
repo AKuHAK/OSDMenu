@@ -39,6 +39,7 @@ IRX_DEFINE(bdmfs_fatfs);
 IRX_DEFINE(ata_bd);
 IRX_DEFINE(ps2hdd_osd);
 IRX_DEFINE(ps2fs);
+IRX_DEFINE(subfile);
 
 // ps2hdd module arguments. Up to 4 descriptors, 20 buffers
 static char ps2hddArguments[] = "-o"
@@ -101,6 +102,9 @@ int initModules(TargetDevice device) {
     sleep(1); // Delay to prevent ps2hdd module from hanging
     IRX_LOAD(ps2hdd_osd, sizeof(ps2hddArguments), ps2hddArguments, 0)
     IRX_LOAD(ps2fs, sizeof(ps2fsArguments), ps2fsArguments, 0)
+    // subfile: device used to load ELFs from the partition attribute area like the Sony MBR does.
+    // Must be loaded after iomanX
+    IRX_LOAD(subfile, 0, NULL, 1)
   }
   // SIO2 device modules
   if ((ret = SifLoadModule("rom0:SIO2MAN", 0, NULL)) < 0)

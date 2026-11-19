@@ -12,8 +12,9 @@ typedef struct {
   int argc;    // Argument count for the ELF binary
   char **argv; // ELF arguments; argv[0] must be the path to the binary even if elfMem is set
 
-  void *elfMem; // Optional: Memory location of the ELF binary when loading ELF from memory
-  int elfSize;  // Optional: Size of the ELF binary in memory
+  void *elfMem;  // Optional: Memory location of the ELF binary when loading ELF from memory
+  int elfSize;   // Optional: Size of the ELF binary in memory
+  char *elfPath; // Optional: Path to the ELF binary to use instead of argv[0]. Will be ignored when elfMem is set
 
   char *ioprpPath;     // Optional: Path to the IOPRP binary. Will be ignored when ioprpMem is set
   void *ioprpMem;      // Optional: Memory location of the IOPRP binary when loading IOPRP image from memory

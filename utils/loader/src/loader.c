@@ -58,8 +58,10 @@ static uint32_t skipArgv0 = 0;
 // Resets IOP
 void resetIOP();
 
-// Mounts the partition specified in path
-int mountPFS(char *path);
+// Mounts HDD partitions like the Sony MBR does: hdd0:__system as pfs0: and the partition from path as pfs1:.
+// Returns the PFS path to the ELF file or NULL if the partition from path can't be mounted.
+// When path is NULL, only mounts hdd0:__system.
+char *mountPFS(char *path);
 
 // Puts HDD in idle mode and powers off the dev9 device
 void shutdownDEV9(ShutdownType s);
@@ -84,7 +86,7 @@ uint32_t parseGSMFlags(char *gsmArg);
 //   - 'N': Put the HDD into idle mode and keep the rest of DEV9 powered on (HDDUNITPOWER = NIC)
 //   - 'D': Keep both the HDD and DEV9 powered on (HDDUNITPOWER = NICHDD)
 //   - 'I': The argv[argc-2] argument contains IOPRP image path (for HDD, the path must be a pfs: path on the same partition as the ELF file)
-//   - 'E': The argv[argc-2] argument contains ELF memory location to use instead of argv[0]
+//   - 'E': The argv[argc-2] argument contains ELF memory location or path to use instead of argv[0]
 //   - 'A': Do not pass argv[0] to the target ELF and start with argv[1]
 //   - 'G': Force video mode via eGSM. The argv[argc-2] argument contains eGSM arguments:
 //          The argument format is inherited from Neutrino GSM and defined as `x:y:z`, where
@@ -156,23 +158,20 @@ int main(int argc, char *argv[]) {
     argc--;
   }
 
-  if (!elfPath) {
-    if (!strncmp(argv[0], "hdd", 3)) {
-      // Mount the partition
-      if (mountPFS(argv[0]))
+  if (!strncmp(argv[0], "hdd", 3)) {
+    // HDD application: mount the partitions the way the Sony MBR does.
+    // HDD paths usually look as follows: hdd0:<partition name>:pfs:/<path to ELF>
+    // When the ELF path is passed separately (PATINFO), argv[0] is hdd0:<partition name>:PATINFO
+    // and only hdd0:__system is mounted, as the partition itself is read via the subfile: device
+    char *pfsPath = mountPFS(elfPath ? NULL : argv[0]);
+    if (!elfPath) {
+      if (!pfsPath)
         return -ENODEV;
-
-      // HDD paths usually look as follows: hdd0:<partition name>:pfs:/<path to ELF>
-      // However, SifLoadElf needs PFS path, not hdd0:
-      // Extract PFS path from the argument
-      elfPath = (strstr(argv[0], ":pfs"));
-      if (!elfPath)
-        elfPath = argv[0];
-      else
-        elfPath++; // point to 'pfs...'
-    } else
-      elfPath = argv[0];
+      elfPath = pfsPath;
+    }
   }
+  if (!elfPath)
+    elfPath = argv[0];
 
   if (skipArgv0) {
     argc--;
@@ -397,8 +396,22 @@ int loadIOPRP(char *ioprpPath) {
 #endif
 }
 
-// Mounts the partition specified in path
-int mountPFS(char *path) {
+#define SYSTEM_PARTITION "hdd0:__system"
+
+// Mounts HDD partitions like the Sony MBR does: hdd0:__system as pfs0: and the partition from path as pfs1:.
+// If pfs1: can't be mounted (e.g. ps2fs was loaded with only one mount slot), mounts the partition as pfs0: instead.
+// The partitions are mounted read-only and stay mounted when the target ELF starts.
+// Returns the PFS path to the ELF file or NULL if the partition from path can't be mounted.
+// When path is NULL, only mounts hdd0:__system.
+char *mountPFS(char *path) {
+  static char pfsPath[256];
+
+  fileXioUmount("pfs0:");
+  fileXioUmount("pfs1:");
+  int isSystemMounted = !fileXioMount("pfs0:", SYSTEM_PARTITION, FIO_MT_RDONLY);
+  if (!path)
+    return NULL;
+
   // Extract partition path
   char *filePath = strstr(path, ":pfs:");
   char pathSeparator = '\0';
@@ -408,20 +421,41 @@ int mountPFS(char *path) {
     filePath[0] = '\0';
   }
 
-  // Mount the partition
-  int res = fileXioMount("pfs0:", path, FIO_MT_RDONLY);
-  if (pathSeparator != '\0')
-    filePath[0] = pathSeparator; // Restore the path
-  if (res)
-    return -ENODEV;
+  char *mountPoint = NULL;
+  if (isSystemMounted && !strcmp(path, SYSTEM_PARTITION))
+    mountPoint = "pfs0:";
+  else if (!fileXioMount("pfs1:", path, FIO_MT_RDONLY))
+    mountPoint = "pfs1:";
+  else {
+    fileXioUmount("pfs0:");
+    if (!fileXioMount("pfs0:", path, FIO_MT_RDONLY))
+      mountPoint = "pfs0:";
+  }
 
-  return 0;
+  if (pathSeparator == '\0')
+    // No file path, pass the argument as-is
+    return (mountPoint) ? path : NULL;
+
+  filePath[0] = pathSeparator; // Restore the path
+  if (!mountPoint)
+    return NULL;
+
+  // Build the path as <mount point>/<path to ELF>
+  if (pathSeparator == ':')
+    filePath += 5; // Skip ':pfs:'
+  if (strlen(filePath) >= sizeof(pfsPath) - 5)
+    return NULL;
+
+  strcpy(pfsPath, mountPoint);
+  strcat(pfsPath, filePath);
+  return pfsPath;
 }
 
 // Puts HDD in idle mode and powers off the dev9 device
 void shutdownDEV9(ShutdownType s) {
-  // Unmount the partition (if mounted)
-  fileXioUmount("pfs0:");
+  // Like the Sony MBR, close all files on the PFS partitions, but keep them mounted:
+  // the target application can use its own partition without mounting it
+  fileXioDevctl("pfs:", PDIOC_CLOSEALL, NULL, 0, NULL, 0);
   switch (s) {
   case ShutdownType_HDD:
     // Immediately put HDDs into idle mode

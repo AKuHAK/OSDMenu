@@ -83,12 +83,13 @@ int loadELF(LoadOptions *options) {
       sprintf(ioprpMemArg, "mem:%08lX:%08lX", (uint32_t)options->ioprpMem, (uint32_t)options->ioprpSize);
   }
 
-  // In-memory ELF
-  if (options->elfMem) {
+  // In-memory ELF or custom ELF path
+  if (options->elfMem || options->elfPath) {
     loaderArg[argPos++] = 'E';
     argc = (argc == 0) ? 2 : argc + 1;
 
-    sprintf(elfMemArg, "mem:%08lX:%08lX", (uint32_t)options->elfMem, (uint32_t)options->elfSize);
+    if (options->elfMem)
+      sprintf(elfMemArg, "mem:%08lX:%08lX", (uint32_t)options->elfMem, (uint32_t)options->elfSize);
   }
 
   // eGSM
@@ -117,6 +118,8 @@ int loadELF(LoadOptions *options) {
     // ELF argument
     if (elfMemArg[0] != '\0')
       argv[argc - (argvOffset--)] = elfMemArg;
+    else if (options->elfPath)
+      argv[argc - (argvOffset--)] = options->elfPath;
 
     // IOPRP argument
     if (ioprpMemArg[0] != '\0')

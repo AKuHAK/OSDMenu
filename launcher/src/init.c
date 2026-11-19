@@ -88,6 +88,7 @@ IRX_DEFINE(ministack);
 #define DEV9
 IRX_DEFINE(ps2hdd_osd);
 IRX_DEFINE(ps2fs);
+IRX_DEFINE(subfile);
 IRX_DEFINE(secrsif);
 #endif
 
@@ -184,6 +185,7 @@ static ModuleListEntry moduleList[] = {
 #ifdef APA
     INT_MODULE(ps2hdd_osd, &initPS2HDDArguments, Device_APA),
     INT_MODULE(ps2fs, &initPS2FSArguments, Device_APA),
+    INT_MODULE(subfile, NULL, Device_APA | Device_Optional), // Used to load ELFs from PATINFO
     INT_MODULE(secrsif, NULL, Device_APA),
 #endif
 };
@@ -370,8 +372,12 @@ char *initPS2HDDArguments(uint32_t *argLength) {
   return argStr;
 }
 
-// up to 10 descriptors, 40 buffers
-char ps2fsArguments[] = "-o"
+// up to 2 mounts (pfs0: and pfs1: like the Sony MBR), 10 descriptors, 40 buffers
+char ps2fsArguments[] = "-m"
+                        "\0"
+                        "2"
+                        "\0"
+                        "-o"
                         "\0"
                         "10"
                         "\0"
