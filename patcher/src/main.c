@@ -118,6 +118,9 @@ int main(int argc, char *argv[]) {
     // Assume the loader has switched PSX into PS2 mode
     settings.patcherFlags |= FLAG_PSX;
 
+  // The MBR keeps hdd0:__system mounted as pfs0: (and the application partition as pfs1:) when started with -mbrboot
+  fileXioUmount("pfs0:");
+  fileXioUmount("pfs1:");
   if (fileXioMount("pfs0:", HOSD_CONF_PARTITION, 0))
     launchPayload(RECOVERY_PAYLOAD_PATH);
 
