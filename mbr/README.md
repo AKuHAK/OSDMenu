@@ -104,6 +104,10 @@ OSDMenu MBR starts HDD applications (`BootHddApp`, `hdd?:` paths) the same way t
 - `hdd0:__system` is mounted as `pfs0:`, the application partition (`pfs:` paths) as `pfs1:`; the partitions stay mounted when the application starts
 - the HDD and DEV9 are kept powered on. `HDDUNITPOWER = NIC` in the partition `SYSTEM.CNF` or `-dev9=NIC` still put the HDD into idle mode
 
+### Power off
+When started with `PowerOff` as the boot argument (instead of `BootBrowser` and other OSDSYS arguments), OSDMenu MBR flushes the HDD cache, puts the HDD into idle mode, powers off DEV9 and turns the console off with `poweroff.irx`.  
+PlayStation Broadband Navigator can pass it through its native launch function the same way it passes `BootBrowser`.
+
 ### SYSTEM.CNF extensions for partition attribute area (`:PATINFO`) paths
 
 OSDMenu MBR supports additional SYSTEM.CNF arguments for `:PATINFO` paths.  

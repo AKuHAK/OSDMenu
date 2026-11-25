@@ -1,8 +1,11 @@
 #include "init.h"
+#include "hdd.h"
 #include <fcntl.h>
 #include <iopcontrol.h>
 #include <iopheap.h>
 #include <kernel.h>
+#include <libcdvd.h>
+#include <libpwroff.h>
 #include <loadfile.h>
 #include <ps2sdkapi.h>
 #include <sbv_patches.h>
@@ -40,6 +43,7 @@ IRX_DEFINE(ata_bd);
 IRX_DEFINE(ps2hdd_osd);
 IRX_DEFINE(ps2fs);
 IRX_DEFINE(subfile);
+IRX_DEFINE(poweroff);
 
 // ps2hdd module arguments. Up to 4 descriptors, 20 buffers
 static char ps2hddArguments[] = "-o"
@@ -132,4 +136,15 @@ int initModules(TargetDevice device) {
     }
   }
   return -1;
+}
+
+// Flushes the HDD, powers off DEV9 and turns the console off.
+// Used by the "PowerOff" argument (PSBBN power menu); needs initModules() to be called first
+void powerOffPS2() {
+  fileXioDevctl("hdd0:", HDIOC_FLUSH, NULL, 0, NULL, 0);
+  shutdownDEV9();
+  sceCdInit(SCECdINoD);
+  SifExecModuleBuffer(poweroff_irx, size_poweroff_irx, 0, NULL, NULL);
+  poweroffShutdown();
+  SleepThread();
 }

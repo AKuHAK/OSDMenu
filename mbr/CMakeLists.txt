@@ -37,6 +37,7 @@ set(IRX_FILES
     secrsif.irx
     sio2man.irx
     padman.irx
+    poweroff.irx
 )
 
 # Resource files
@@ -126,6 +127,7 @@ link_newlib_nano(osdmbr
     mc
     kernel
     cdvd
+    poweroff
     cglue
     pthread
     pthreadglue
