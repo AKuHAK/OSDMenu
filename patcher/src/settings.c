@@ -34,7 +34,8 @@ nextLine:
 
   pName = pToken;      // Current pos is potential name
   if (*pToken < 'A') { // If line is a comment line
-    while ((*pToken != '\r') && (*pToken != '\n') && (*pToken > '\0'))
+    // != instead of > : bytes above 0x7F (e.g. UTF-8 in comments) are negative and would stop the seek, looping forever
+    while ((*pToken != '\r') && (*pToken != '\n') && (*pToken != '\0'))
       pToken += 1; // Seek line end
     goto nextLine; // Go back to try next line
   }
