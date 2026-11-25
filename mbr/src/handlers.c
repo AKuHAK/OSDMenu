@@ -97,6 +97,9 @@ void handleOpt(char *arg) {
 // Handles arguments supported by the HDD-OSD/PSBBN MBR
 int handleOSDArgs(int argc, char *argv[]) {
   int res = 0;
+#ifdef MBR_DEBUG_SCREEN
+  msg("handleOSDArgs: %s\n", argv[1]);
+#endif
 
   if (!strncmp(argv[1], "Opt", 3)) {
     // PSBBN may pass the "Opt%x" argument as argv[1], with the subsequent arguments containing the actual args.
@@ -273,6 +276,10 @@ start:
     opts.dev9ShutdownType = ShutdownType_None;
   opts.argc = parseGlobalFlags(argc, argv, &opts);
   opts.argv = argv;
+#ifdef MBR_DEBUG_SCREEN
+  msg("executeELF: %s (dev9=%d)\n", opts.argv[0], opts.dev9ShutdownType);
+  sleep(2);
+#endif
   return executeELF(&opts);
 }
 

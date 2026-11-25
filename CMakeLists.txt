@@ -29,6 +29,7 @@ option(ENABLE_PRINTF "Enable printf debugging output" OFF)
 # Print debug output to EE SIO
 option(USE_EESIO "Use EE SIO for debugging" ON)
 option(DEBUG "Disable stripping ELFs (keeps debug symbols)" OFF)
+option(MBR_DEBUG_SCREEN "Print MBR boot diagnostics to screen" OFF)
 
 
 add_subdirectory(utils/ps1vn)

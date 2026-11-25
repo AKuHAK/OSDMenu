@@ -163,6 +163,10 @@ int startHOSDSYS(int argc, char *argv[]) {
           .argc = argc,
           .argv = argv,
       };
+#ifdef MBR_DEBUG_SCREEN
+      msg("startHOSDSYS: %s\n", opts.argv[0]);
+      sleep(2);
+#endif
       executeELF(&opts);
       return -ENOENT;
     }
@@ -176,6 +180,10 @@ int startHOSDSYS(int argc, char *argv[]) {
       .argc = argc,
       .argv = argv,
   };
+#ifdef MBR_DEBUG_SCREEN
+  msg("startHOSDSYS: %s\n", opts.argv[0]);
+  sleep(2);
+#endif
   executeELF(&opts);
   return -ENOENT;
 }
@@ -245,6 +253,10 @@ int startOSDMenu(int argc, char *argv[]) {
 // Attempts to launch PSBBN, XOSD, HOSDMenu or HOSDSYS. Falls back to OSDSYS
 void execOSD(int argc, char *argv[]) {
   if (mountPFS(SYSTEM_PARTITION)) {
+#ifdef MBR_DEBUG_SCREEN
+    msg("execOSD: mount %s failed -> ROM OSDSYS\n", SYSTEM_PARTITION);
+    sleep(2);
+#endif
     ExecOSD(argc, argv);
     return;
   }
@@ -272,6 +284,10 @@ void execOSD(int argc, char *argv[]) {
         .argc = nargc,
         .argv = nargv,
     };
+#ifdef MBR_DEBUG_SCREEN
+    msg("execOSD: PSBBN %s\n", nargv[0]);
+    sleep(2);
+#endif
     executeELF(&opts);
     return;
   }
@@ -284,6 +300,10 @@ void execOSD(int argc, char *argv[]) {
   // Else, exec OSDSYS
   // Shutdown dev9
   shutdownDEV9();
+#ifdef MBR_DEBUG_SCREEN
+  msg("execOSD: fallback ROM OSDSYS\n");
+  sleep(2);
+#endif
   for (int i = 0; i < argc; i++)
     if (!strcmp("SkipHdd", argv[i]))
       ExecOSD(argc, argv);

@@ -67,6 +67,10 @@ if(ENABLE_PRINTF)
   endif()
 endif()
 
+if(MBR_DEBUG_SCREEN)
+  add_compile_definitions(MBR_DEBUG_SCREEN)
+endif()
+
 # Process IRX files
 set(IRX_SOURCES)
 foreach(irx ${IRX_FILES})

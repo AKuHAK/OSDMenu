@@ -36,6 +36,12 @@ PS2_DISABLE_AUTOSTART_PTHREAD();
 TriggerType readPad();
 
 int main(int argc, char *argv[]) {
+#ifdef MBR_DEBUG_SCREEN
+  msg("OSDMBR debug: argc=%d\n", argc);
+  for (int i = 0; i < argc; i++)
+    msg("  argv[%d]=%s\n", i, argv[i] ? argv[i] : "(null)");
+#endif
+
   // Initialize IOP modules
   int res = 0;
   if ((res = initModules(Target_Default))) {
@@ -44,6 +50,9 @@ int main(int argc, char *argv[]) {
     ExecOSD(1, args);
     return res;
   }
+#ifdef MBR_DEBUG_SCREEN
+  msg("initModules OK\n");
+#endif
 
   if (argc > 1) {
     if (!strcmp(argv[0], "rom0:MBRBOOT")) {
@@ -76,6 +85,9 @@ int main(int argc, char *argv[]) {
 
   if ((res = loadConfig()))
     DPRINTF("WARN: Failed to load the config file: %d, will use defaults\n", res);
+#ifdef MBR_DEBUG_SCREEN
+  msg("loadConfig -> %d (flags=0x%x, psx=%d)\n", res, settings.flags, settings.isPSX);
+#endif
 
   initializeOSDConfig();
 
@@ -86,6 +98,9 @@ int main(int argc, char *argv[]) {
 
   // Else, read controller inputs
   TriggerType trigger = readPad();
+#ifdef MBR_DEBUG_SCREEN
+  msg("Pad trigger=%d\n", trigger);
+#endif
 
   // Handle paths
   launchPath *lpath = settings.paths;
@@ -116,8 +131,14 @@ int main(int argc, char *argv[]) {
     // Try all defined paths
     while (lstr != NULL) {
       DPRINTF("Trying path %s\n", args[0]);
+#ifdef MBR_DEBUG_SCREEN
+      msg("Try path: %s\n", args[0]);
+#endif
       res = handleConfigPath(argIdx, args);
       DPRINTF("Failed to start: %d\n", res);
+#ifdef MBR_DEBUG_SCREEN
+      msg("Path failed: %d\n", res);
+#endif
       lstr = lstr->next;
     }
 
