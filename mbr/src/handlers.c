@@ -125,6 +125,11 @@ int handleOSDArgs(int argc, char *argv[]) {
     int nargc = argc - 2;
     char **nargv = &argv[2];
     res = handleHDDApplication(nargc, nargv);
+  } else if (!strcmp(argv[1], "BootElf")) {
+    // Direct ELF launch with arguments (e.g. hdd0:PP.LAUNCHER:pfs:/sms/SMS.elf -file=...)
+    int nargc = argc - 2;
+    char **nargv = &argv[2];
+    res = handleConfigPath(nargc, nargv);
   } else if (!strcmp(argv[1], "PowerOff"))
     // PSBBN power menu: bn passes "PowerOff" instead of "BootBrowser"
     powerOffPS2();
