@@ -116,6 +116,12 @@ int handleOSDArgs(int argc, char *argv[]) {
     argc--;
     argv = &argv[1];
     execOSD(argc, argv);
+  } else if (!strcmp(argv[1], "BootLinux")) {
+    // Force booting into PSBBN regardless of configured flags
+    settings.flags |= FLAG_PREFER_BBN;
+    argc--;
+    argv = &argv[1];
+    execOSD(argc, argv);
   } else if ((!strcmp(argv[1], "BootPs1Cd")) || (!strcmp(argv[1], "BootPs2Cd")) || (!strcmp(argv[1], "BootPs2Dvd")))
     res = startGameDisc();
   else if (!strcmp(argv[1], "BootDvdVideo"))
