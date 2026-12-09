@@ -96,12 +96,17 @@ static int reinit = 0;
 #ifdef MBR_VHDD
 #define USB_WAIT_ATTEMPTS 5
 
+char vhddActiveUri[128];
+
 static int tryAtadVhddUri(const char *uri) {
   int iopret = 0;
   int ret = SifExecModuleBuffer(atad_vhdd_irx, size_atad_vhdd_irx, (int)strlen(uri) + 1, (char *)uri, &iopret);
   DPRINTF("VHDD: atad_vhdd(%s) -> ret=%d iopret=%d\n", uri, ret, iopret);
   DBG_SCR("VHDD: %s -> ret=%d iop=%d\n", uri, ret, iopret);
-  return (ret >= 0 && iopret != 1) ? 0 : -1;
+  if (ret < 0 || iopret == 1)
+    return -1;
+  strncpy(vhddActiveUri, uri, sizeof(vhddActiveUri) - 1);
+  return 0;
 }
 
 static int tryVhddMMCE(const char *explicitUri, int *mmceLoaded) {

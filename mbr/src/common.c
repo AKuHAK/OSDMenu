@@ -250,6 +250,52 @@ int startOSDMenu(int argc, char *argv[]) {
   return -ENOENT;
 }
 
+#ifdef MBR_VHDD
+// PSBBN on a disk image: osdboot.elf of __system boots the kernel from the ATA HDD, so start instead the
+// self-contained loader (kernel inside) stored next to the image: BB_MMCE.ELF for an image on MMCE, BB_USB.ELF
+// for one on USB, in the folder of the image or in the root of the device.
+// Assumes the system partition is mounted; returns only if there is no loader.
+static void startVhddLoader(void) {
+  static char path[192];
+  const char *uri = vhddActiveUri;
+  const char *colon = strchr(uri, ':');
+  const char *slash = strrchr(uri, '/');
+  const char *name = strncmp(uri, "mmce", 4) ? "BB_USB.ELF" : "BB_MMCE.ELF";
+  char dev[16];
+
+  if (!colon || (colon - uri) >= (int)sizeof(dev) - 1)
+    return;
+  if (!strncmp(uri, "usb", 3)) // usb:, usbN: -> massN:
+    sprintf(dev, "mass%c:", (uri[3] >= '0' && uri[3] <= '9') ? uri[3] : '0');
+  else {
+    memcpy(dev, uri, colon - uri + 1);
+    dev[colon - uri + 1] = '\0';
+  }
+
+  for (int i = 0; i < 2; i++) {
+    if (i == 0 && slash && slash > colon)
+      snprintf(path, sizeof(path), "%s%.*s/%s", dev, (int)(slash - colon - 1), colon + 1, name);
+    else
+      snprintf(path, sizeof(path), "%s/%s", dev, name);
+    if (checkFile(path) < 0)
+      continue;
+
+    umountPFS();
+    char *largv[] = {path};
+    LoadOptions opts = {
+        .argc = 1,
+        .argv = largv,
+    };
+#ifdef MBR_DEBUG_SCREEN
+    msg("execOSD: PSBBN from disk image %s\n", path);
+    sleep(2);
+#endif
+    executeELF(&opts);
+    return;
+  }
+}
+#endif
+
 // Attempts to launch PSBBN, XOSD, HOSDMenu or HOSDSYS. Falls back to OSDSYS
 void execOSD(int argc, char *argv[]) {
   if (mountPFS(SYSTEM_PARTITION)) {
@@ -270,6 +316,10 @@ void execOSD(int argc, char *argv[]) {
       nargv[i + 1] = argv[i];
 
   if ((settings.flags & FLAG_PREFER_BBN) && (checkFile("pfs0:" OSDBOOT_PFS_PATH) >= 0)) {
+#ifdef MBR_VHDD
+    if (vhddActiveUri[0] != '\0')
+      startVhddLoader();
+#endif
     umountPFS();
 
     if (settings.flags & (FLAG_ENABLE_GAMEID | FLAG_APP_GAMEID))
