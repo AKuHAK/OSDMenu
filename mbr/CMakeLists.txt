@@ -1,5 +1,15 @@
 # OSDMenu MBR
 
+option(MBR_VHDD "Support virtual HDD image via atad_vhdd.irx" ON)
+option(MBR_VHDD_MMCE "Embed mmceman.irx for MMCE virtual HDD" ON)
+option(MBR_VHDD_USB "Embed USB mass storage drivers for USB virtual HDD" ON)
+option(MBR_VHDD_UDPFS "Embed UDPFS drivers for network virtual HDD" OFF)
+option(MBR_IOMANX_NO_SHUTDOWN "Use iomanX.irx with no-op shutdown to avoid RebootByEE stack overflow" ON)
+
+set(ATAD_VHDD_IRX "${CMAKE_SOURCE_DIR}/../ps2-vhdd/atad_vhdd/irx/atad_vhdd.irx" CACHE FILEPATH "Path to atad_vhdd.irx")
+set(MMCEMAN_IRX "${CMAKE_SOURCE_DIR}/../mmceman/mmceman/irx/mmceman.irx" CACHE FILEPATH "Path to mmceman.irx")
+set(BDMFS_FATFS_IRX "$ENV{PS2SDK}/iop/irx/bdmfs_fatfs.irx" CACHE FILEPATH "Path to bdmfs_fatfs.irx")
+
 # Base sources
 set(EE_SOURCES
     src/main.c
@@ -25,11 +35,9 @@ list(APPEND EE_SOURCES
 
 # IRX files
 set(IRX_FILES
-    iomanX.irx
     fileXio.irx
     ps2dev9.irx
     bdm.irx
-    bdmfs_fatfs.irx
     ata_bd.irx
     ps2hdd-osd.irx
     ps2fs.irx
@@ -71,8 +79,44 @@ if(MBR_DEBUG_SCREEN)
   add_compile_definitions(MBR_DEBUG_SCREEN)
 endif()
 
+if(MBR_VHDD)
+  add_compile_definitions(MBR_VHDD)
+  if(MBR_VHDD_MMCE)
+    add_compile_definitions(MBR_VHDD_MMCE)
+  endif()
+  if(MBR_VHDD_USB)
+    add_compile_definitions(MBR_VHDD_USB)
+    list(APPEND IRX_FILES usbd_mini.irx usbmass_bd_mini.irx)
+  endif()
+  if(MBR_VHDD_UDPFS)
+    add_compile_definitions(MBR_VHDD_UDPFS)
+  endif()
+endif()
+
 # Process IRX files
 set(IRX_SOURCES)
+if(MBR_IOMANX_NO_SHUTDOWN)
+  set(_iomx_patched "${CMAKE_CURRENT_BINARY_DIR}/iomanX_noshutdown.irx")
+  if(PYTHON3)
+    execute_process(
+        COMMAND "${PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/patch_iomanx_shutdown.py"
+                "$ENV{PS2SDK}/iop/irx/iomanX.irx"
+                "${_iomx_patched}"
+        RESULT_VARIABLE _iomx_rc
+    )
+    if(NOT _iomx_rc EQUAL 0)
+      message(FATAL_ERROR "Failed to generate iomanX_noshutdown.irx (${_iomx_rc})")
+    endif()
+  elseif(NOT EXISTS "${_iomx_patched}")
+    message(FATAL_ERROR "Python3 not in container and ${_iomx_patched} missing; run mbr/patch_iomanx_shutdown.py on host first")
+  endif()
+  irx_to_source("${_iomx_patched}" iomanX_source "iomanX_irx" "")
+  list(APPEND IRX_SOURCES ${iomanX_source})
+else()
+  list(PREPEND IRX_FILES iomanX.irx)
+endif()
+irx_to_source("${BDMFS_FATFS_IRX}" bdmfs_fatfs_source "bdmfs_fatfs_irx" "")
+list(APPEND IRX_SOURCES ${bdmfs_fatfs_source})
 foreach(irx ${IRX_FILES})
   get_filename_component(irx_name ${irx} NAME_WE)
   string(REPLACE "-" "_" irx_name_clean ${irx_name})
@@ -81,6 +125,15 @@ foreach(irx ${IRX_FILES})
 
   list(APPEND IRX_SOURCES ${irx_source})
 endforeach()
+
+if(MBR_VHDD)
+  irx_to_source("${ATAD_VHDD_IRX}" atad_vhdd_source "atad_vhdd_irx" "")
+  list(APPEND IRX_SOURCES ${atad_vhdd_source})
+  if(MBR_VHDD_MMCE)
+    irx_to_source("${MMCEMAN_IRX}" mmceman_source "mmceman_irx" "")
+    list(APPEND IRX_SOURCES ${mmceman_source})
+  endif()
+endif()
 
 # Embed the loader and PS1VN
 set(ELF_SOURCES)

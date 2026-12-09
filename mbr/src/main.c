@@ -42,9 +42,39 @@ int main(int argc, char *argv[]) {
     msg("  argv[%d]=%s\n", i, argv[i] ? argv[i] : "(null)");
 #endif
 
+  int mbrArgsDecrypted = 0;
+  if (argc > 1 && argv[0] && !strcmp(argv[0], "rom0:MBRBOOT")) {
+    DPRINTF("Decrypting PSBBN MBR arguments\n");
+    argv = decryptMBRBOOTArgs(&argc, argv);
+    mbrArgsDecrypted = 1;
+  }
+
+  const char *vhddUri = NULL;
+  VhddHint vhddHint = VhddHint_Auto;
+  for (int i = 1; i < argc; i++) {
+    if (!argv[i])
+      continue;
+    if (!strncmp(argv[i], "-vhdd=", 6)) {
+      vhddUri = &argv[i][6];
+      for (int j = i; j < argc - 1; j++)
+        argv[j] = argv[j + 1];
+      argc--;
+      i--;
+      continue;
+    }
+    if (vhddHint == VhddHint_Auto) {
+      if (!strcmp(argv[i], "-bsd=mmce") || !strncmp(argv[i], "mmce", 4) || strstr(argv[i], "=mmce"))
+        vhddHint = VhddHint_MMCE;
+      else if (!strcmp(argv[i], "-bsd=usb") || !strncmp(argv[i], "mass", 4) || !strncmp(argv[i], "usb:", 4) || strstr(argv[i], "=usb"))
+        vhddHint = VhddHint_USB;
+      else if (!strcmp(argv[i], "-bsd=udpfs") || !strncmp(argv[i], "udp", 3) || strstr(argv[i], "=udp"))
+        vhddHint = VhddHint_UDPFS;
+    }
+  }
+
   // Initialize IOP modules
   int res = 0;
-  if ((res = initModules(Target_Default))) {
+  if ((res = initModulesWithVhdd(Target_Default, vhddUri, vhddHint))) {
     fatalMsg("Failed to initialize IOP modules");
     char *args[] = {"BootError"};
     ExecOSD(1, args);
@@ -55,7 +85,7 @@ int main(int argc, char *argv[]) {
 #endif
 
   if (argc > 1) {
-    if (!strcmp(argv[0], "rom0:MBRBOOT")) {
+    if (!mbrArgsDecrypted && !strcmp(argv[0], "rom0:MBRBOOT")) {
       DPRINTF("Decrypting PSBBN MBR arguments\n");
       argv = decryptMBRBOOTArgs(&argc, argv);
     }
