@@ -8,7 +8,9 @@ option(MBR_VHDD_UDPFS "Embed UDPFS drivers for network virtual HDD" OFF)
 option(MBR_IOMANX_NO_SHUTDOWN "Use iomanX.irx with no-op shutdown to avoid RebootByEE stack overflow" ON)
 
 set(ATAD_VHDD_IRX "${CMAKE_SOURCE_DIR}/../ps2-vhdd/atad_vhdd/irx/atad_vhdd.irx" CACHE FILEPATH "Path to atad_vhdd.irx")
-set(MMCEMAN_IRX "${CMAKE_SOURCE_DIR}/../mmceman/mmceman/irx/mmceman.irx" CACHE FILEPATH "Path to mmceman.irx")
+# mmceman of ReNavi (branch renavi of ReNavi-ps2/mmceman, plain build): file commands wait 5 s and never mark
+# the port absent (MemCard PRO2), VFS return codes fixed
+set(MMCEMAN_IRX "${CMAKE_SOURCE_DIR}/../server/osdmbr/irx/mmceman-renavi-32f0a33.irx" CACHE FILEPATH "Path to mmceman.irx")
 set(MX4SIO_IRX "${CMAKE_SOURCE_DIR}/../server/tools/mx4sio/mx4sio_bd_mini.irx" CACHE FILEPATH "Path to mx4sio_bd_mini.irx (SIO2 lock through export 50)")
 set(BDMFS_FATFS_IRX "$ENV{PS2SDK}/iop/irx/bdmfs_fatfs.irx" CACHE FILEPATH "Path to bdmfs_fatfs.irx")
 
