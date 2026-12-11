@@ -67,6 +67,9 @@ IRX_DEFINE(mmceman);
 IRX_DEFINE(usbd_mini);
 IRX_DEFINE(usbmass_bd_mini);
 #endif
+#ifdef MBR_VHDD_MX4SIO
+IRX_DEFINE(mx4sio_bd_mini);
+#endif
 #endif
 
 // ps2hdd module arguments. Up to 4 descriptors, 20 buffers
@@ -182,11 +185,54 @@ static int tryVhddUSB(const char *explicitUri, int *usbLoaded) {
 #endif
 }
 
+// Waits up to USB_WAIT_ATTEMPTS seconds for a BDM device such as "mass0:" to appear
+static int waitBdmRoot(const char *root) {
+  for (int i = 0; i < USB_WAIT_ATTEMPTS; i++) {
+    int fd = open(root, O_RDONLY | O_DIRECTORY);
+    if (fd >= 0) {
+      close(fd);
+      return 0;
+    }
+    DBG_SCR("VHDD: wait %s %d/%d\n", root, i + 1, USB_WAIT_ATTEMPTS);
+    sleep(1);
+  }
+  return -1;
+}
+
+// MX4SIO (SD card adapter in memory card slot 2): only for an explicit "mx4sio:/..." image, never probed, since
+// mmceman (MMCE probing) drives the same SIO2 port. USB drivers are not loaded with it, so the card is "mass0:".
+static int tryVhddMX4SIO(const char *uri) {
+#ifdef MBR_VHDD_MX4SIO
+  int iopret = 0;
+  int ret = SifExecModuleBuffer(mx4sio_bd_mini_irx, size_mx4sio_bd_mini_irx, 0, NULL, &iopret);
+  DBG_SCR("IRX: mx4sio_bd_mini -> ret=%d iop=%d\n", ret, iopret);
+  if (ret < 0 || iopret == 1)
+    return -1;
+  if (waitBdmRoot("mass0:") < 0)
+    return -1;
+
+  static char path[128];
+  const char *colon = strchr(uri, ':');
+  const char *rest = colon ? colon + 1 : uri;
+  snprintf(path, sizeof(path), "mass0:%s%s", rest[0] == '/' ? "" : "/", rest);
+  if (tryAtadVhddUri(path) < 0)
+    return -1;
+  // Keep ReNavi's name: startVhddLoader() picks BB_MX4SIO.ELF by it
+  strncpy(vhddActiveUri, uri, sizeof(vhddActiveUri) - 1);
+  return 0;
+#else
+  (void)uri;
+  return -1;
+#endif
+}
+
 static int loadVirtualHDD(const char *uri, VhddHint hint) {
   int mmceLoaded = 0;
   int usbLoaded = 0;
 
   if (uri != NULL) {
+    if (!strncmp(uri, "mx4sio", 6))
+      return tryVhddMX4SIO(uri);
     if (!strncmp(uri, "mmce", 4))
       return tryVhddMMCE(uri, &mmceLoaded);
     if (!strncmp(uri, "usb", 3) || !strncmp(uri, "mass", 4))
@@ -251,21 +297,36 @@ static int initModulesInternal(TargetDevice device, const char *vhddUri, VhddHin
     SifLoadModule("rom0:PXFROMMAN", 0, NULL);
   }
   // SIO2 device modules (loaded before VHDD so MMCE/fileXio work during HDD fallback)
-  if ((ret = SifLoadModule("rom0:SIO2MAN", 0, NULL)) < 0) {
-    DBG_SCR("ROM: SIO2MAN failed ret=%d\n", ret);
-    return ret;
-  }
-  if ((ret = SifLoadModule("rom0:MCMAN", 0, NULL)) < 0) {
-    DBG_SCR("ROM: MCMAN failed ret=%d\n", ret);
-    return ret;
-  }
-  if ((ret = SifLoadModule("rom0:MCSERV", 0, NULL)) < 0) {
-    DBG_SCR("ROM: MCSERV failed ret=%d\n", ret);
-    return ret;
-  }
-  if ((ret = SifLoadModule("rom0:PADMAN", 0, NULL)) < 0) {
-    DBG_SCR("ROM: PADMAN failed ret=%d\n", ret);
-    return ret;
+  // An MX4SIO image: mx4sio_bd shares SIO2 with the memory card and pad drivers only through its sio2man hook, which
+  // needs sio2man v1.2+ (rom0:XSIO2MAN; rom0:SIO2MAN is v1.1). So load the X modules then, and no PADMAN: the
+  // libpad of the MBR talks to rom0:PADMAN only, and with -vhdd= (from bn) the MBR never reads the pad.
+  int xsio = 0;
+#ifdef MBR_VHDD_MX4SIO
+  xsio = (vhddUri != NULL) && !strncmp(vhddUri, "mx4sio", 6);
+#endif
+  if (xsio && (ret = SifLoadModule("rom0:XSIO2MAN", 0, NULL)) >= 0) {
+    if ((ret = SifLoadModule("rom0:XMCMAN", 0, NULL)) >= 0)
+      ret = SifLoadModule("rom0:XMCSERV", 0, NULL);
+    DBG_SCR("ROM: X modules for MX4SIO ret=%d\n", ret);
+  } else {
+    if (xsio)
+      DBG_SCR("ROM: no XSIO2MAN (%d), MX4SIO not locked against MCMAN\n", ret);
+    if ((ret = SifLoadModule("rom0:SIO2MAN", 0, NULL)) < 0) {
+      DBG_SCR("ROM: SIO2MAN failed ret=%d\n", ret);
+      return ret;
+    }
+    if ((ret = SifLoadModule("rom0:MCMAN", 0, NULL)) < 0) {
+      DBG_SCR("ROM: MCMAN failed ret=%d\n", ret);
+      return ret;
+    }
+    if ((ret = SifLoadModule("rom0:MCSERV", 0, NULL)) < 0) {
+      DBG_SCR("ROM: MCSERV failed ret=%d\n", ret);
+      return ret;
+    }
+    if (!xsio && (ret = SifLoadModule("rom0:PADMAN", 0, NULL)) < 0) {
+      DBG_SCR("ROM: PADMAN failed ret=%d\n", ret);
+      return ret;
+    }
   }
   // rom1 module
   SifLoadModule("rom0:ADDDRV", 0, NULL); // Can fail on earlier systems

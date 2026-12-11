@@ -12,6 +12,7 @@ typedef enum {
   VhddHint_MMCE,
   VhddHint_USB,
   VhddHint_UDPFS,
+  VhddHint_MX4SIO,
 } VhddHint;
 
 // Loads IOP modules
@@ -19,7 +20,8 @@ int initModules(TargetDevice device);
 int initModulesWithVhdd(TargetDevice device, const char *vhddUri, VhddHint hint);
 
 #ifdef MBR_VHDD
-// URI of the disk image atad_vhdd mounted as hdd0: (such as "mmce0:/PSBBN/psbbn.img"); empty when hdd0: is the ATA HDD
+// URI of the disk image atad_vhdd mounted as hdd0: (such as "mmce0:/PSBBN/psbbn.img" or "mx4sio:/PSBBN/psbbn.img");
+// empty when hdd0: is the ATA HDD
 extern char vhddActiveUri[128];
 #endif
 

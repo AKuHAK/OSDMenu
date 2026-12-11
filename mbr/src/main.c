@@ -63,7 +63,9 @@ int main(int argc, char *argv[]) {
       continue;
     }
     if (vhddHint == VhddHint_Auto) {
-      if (!strcmp(argv[i], "-bsd=mmce") || !strncmp(argv[i], "mmce", 4) || strstr(argv[i], "=mmce"))
+      if (!strcmp(argv[i], "-bsd=mx4sio"))
+        vhddHint = VhddHint_MX4SIO;
+      else if (!strcmp(argv[i], "-bsd=mmce") || !strncmp(argv[i], "mmce", 4) || strstr(argv[i], "=mmce"))
         vhddHint = VhddHint_MMCE;
       else if (!strcmp(argv[i], "-bsd=usb") || !strncmp(argv[i], "mass", 4) || !strncmp(argv[i], "usb:", 4) || strstr(argv[i], "=usb"))
         vhddHint = VhddHint_USB;
